@@ -1889,6 +1889,7 @@ async function exportExcel() {
 
         // 3. GOM NHÓM DANH SÁCH KHÁCH HÀNG ĐẶT XE ĐANG HOẠT ĐỘNG
         const usedSeatMap = {};
+        const totalMap = {};
 
         Object.values(data).forEach(item => {
             if (item.archived || item.status === "canceled" || item.status === "moved") return;
@@ -1901,6 +1902,12 @@ async function exportExcel() {
                 totalSeats += Number(item.soinet || 0);
             }
             usedSeatMap[key] = (usedSeatMap[key] || 0) + totalSeats;
+                        if (!totalMap[key]) {
+                totalMap[key] = { adults: 0, soinet: 0, tokudai: 0, large: 0, medium: 0, small: 0 };
+            }
+            Object.keys(totalMap[key]).forEach(field => {
+                totalMap[key][field] += Number(item[field] || 0);
+            });
 
             let luggage = "";
             if (item.tokudai > 0) luggage += `特大${item.tokudai} `;
@@ -2050,10 +2057,9 @@ async function exportExcel() {
 
                     cell.value = `${item.line1}\n${item.line2}`;
 
-                    cell.alignment = {
-                        wrapText: true,
-                        vertical: "center",      // Căn giữa theo chiều dọc
-                        horizontal: "center"       // hoặc "center" nếu muốn giữa ngang
+                    cell.style = {
+                        ...cell.style,
+                        alignment: { wrapText: true, vertical: "middle", horizontal: "center" }
                     };
 
                     row += 2;
@@ -2064,9 +2070,9 @@ async function exportExcel() {
 
                     cell.value = item.line1;
 
-                    cell.alignment = {
-                        vertical: "middle",
-                        horizontal: "left"
+                   cell.style = {
+                        ...cell.style,
+                        alignment: { vertical: "middle", horizontal: "left" }
                     };
 
                     row++;
@@ -2074,6 +2080,43 @@ async function exportExcel() {
                 }
 
             });
+                        const total = totalMap[key];
+            if (!total) return;
+
+            let summary = `大人${total.adults}名`;
+            if (total.soinet > 0) summary += ` 添い${total.soinet}`;
+
+            const bags = [
+                ["特大", total.tokudai],
+                ["大", total.large],
+                ["中", total.medium],
+                ["小", total.small]
+            ]
+                .filter(([, count]) => count > 0)
+                .map(([label, count]) => `${label}${count}`)
+                .join(" ");
+            if (bags) summary += `（${bags}）`;
+
+            // 6-7: mỗi giờ 10 dòng, 7-10: mỗi giờ 11 dòng
+            const blockSize = earlyMap[key] ? 10 : 11;
+            const lastRow = baseRow + blockSize - 1;
+
+            if (row <= lastRow) {
+                const cell = sheet.getCell(`${col}${lastRow}`);
+                cell.value = summary;
+                cell.style = {
+                    ...cell.style,
+                    font: { ...cell.font, bold: true },
+                    alignment: { vertical: "middle", horizontal: "right" }
+                };
+            } else {
+                const cell = sheet.getCell(`${col}${row - 1}`);
+                cell.value = `${cell.value}\n${summary}`;
+                cell.style = {
+                    ...cell.style,
+                    alignment: { ...cell.alignment, wrapText: true }
+                };
+            }
         });
 
         earlyFullTimes.forEach(time => {
